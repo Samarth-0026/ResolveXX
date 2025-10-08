@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script> 
+</head>
+<body class="bg-light">
+<div class="container mt-5">
+    <h2>Admin Dashboard - System Overview</h2>
+
+    <h4 class="mt-4">System Statistics</h4>
+    <div class="row mb-5">
+        <div class="col-md-4">
+            <div class="card text-white bg-primary mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Total Resolved Tickets</h5>
+                    <p class="card-text fs-2">{{ total_resolved_tickets }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-success mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Average Resolution Time (H:M:S)</h5>
+                    <p class="card-text fs-2">{{ average_resolution_time }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-info mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Pending Tickets</h5>
+                    <p class="card-text fs-2">{{ (tickets|selectattr('status', 'equalto', 'Pending')|list)|length }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <h4 class="mt-5">Visualization: Resolved Tickets Per Agent</h4>
+    <div class="card p-3 mb-5"> 
+        <div style="width: 80%; margin: auto;"> 
+            <canvas id="workloadChart"></canvas>
+        </div>
+    </div>
+    <h4 class="mt-5">All Customers ({{ customers|length }})</h4>
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Customer ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Total Tickets Created</th> 
+            </tr>
+        </thead>
+        <tbody>
+            {% for customer in customers %}
+            <tr>
+                <td>{{ customer.customer_id }}</td>
+                <td>{{ customer.name }}</td>
+                <td>{{ customer.email }}</td>
+                <td>{{ customer.phone }}</td>
+                <td>{{ (tickets|selectattr('customer_id', 'equalto', customer.customer_id)|list)|length }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <h4 class="mt-5">All Agents ({{ agents|length }}) - Workload</h4>
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Agent ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Admin Status</th>
+                <th>Resolved Tickets</th>
+                <th>In-Progress Tickets</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for agent_item in agents %}
+            <tr>
+                <td>{{ agent_item.agent_id }}</td>
+                <td>{{ agent_item.name }}</td>
+                <td>{{ agent_item.email }}</td>
+                <td>{{ 'Admin' if agent_item.is_admin else 'Standard' }}</td>
+                <td>{{ agent_workload[agent_item.agent_id]['resolved_count'] }}</td>
+                <td>{{ agent_workload[agent_item.agent_id]['in_progress_count'] }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <h4 class="mt-5">All Tickets ({{ tickets|length }})</h4>
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Ticket ID</th>
+                <th>Customer Name</th>
+                <th>Issue</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Agent</th>
+                <th>Created At</th>
+                <th>Resolved At</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ticket in tickets %}
+            <tr>
+                <td>{{ ticket.ticket_id }}</td>
+                <td>
+                    {% for customer in customers %}
+                        {% if customer.customer_id == ticket.customer_id %}
+                            {{ customer.name }}
+                        {% endif %}
+                    {% endfor %}
+                </td>
+                <td>{{ ticket.issue_description }}</td>
+                <td>{{ ticket.priority }}</td>
+                <td>{{ ticket.status }}</td>
+                <td>
+                    {% for agent_item in agents %}
+                        {% if agent_item.agent_id == ticket.agent_id %}
+                            {{ agent_item.name }}
+                        {% elif ticket.agent_id is none and loop.last %}
+                            Unassigned
+                        {% endif %}
+                    {% endfor %}
+                </td>
+                <td>{{ ticket.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>{{ ticket.resolved_at.strftime('%Y-%m-%d %H:%M') if ticket.resolved_at else '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <a href="{{ url_for('logout') }}" class="btn btn-danger mt-4">Logout</a>
+</div>
+
+<script>
+    // 1. Get the Agent Workload data from the Jinja context
+    const agentWorkload = JSON.parse('{{ agent_workload | tojson | safe }}');
+    
+    // 2. Prepare data arrays for Chart.js
+    const labels = [];   
+    const data = [];     
+
+    for (const agentId in agentWorkload) {
+        labels.push(agentWorkload[agentId].name);
+        data.push(agentWorkload[agentId].resolved_count);
+    }
+
+    // 3. Define the chart configuration
+    const ctx = document.getElementById('workloadChart').getContext('2d');
+    const workloadChart = new Chart(ctx, {
+        type: 'bar', 
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Resolved Tickets',
+                data: data,
+                backgroundColor: [
+                    'rgba(54, 162, 235, 0.6)', 
+                    'rgba(255, 99, 132, 0.6)', 
+                    'rgba(75, 192, 192, 0.6)', 
+                    'rgba(255, 159, 64, 0.6)',
+                    'rgba(153, 102, 255, 0.6)'
+                ],
+                borderColor: [
+                    'rgba(54, 162, 235, 1)',
+                    'rgba(255, 99, 132, 1)',
+                    'rgba(75, 192, 192, 1)',
+                    'rgba(255, 159, 64, 1)',
+                    'rgba(153, 102, 255, 1)'
+                ],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    display: false 
+                },
+                title: {
+                    display: true,
+                    text: 'Resolved Tickets Per Agent'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Tickets'
+                    },
+                    ticks: {
+                        stepSize: 1 
+                    }
+                }
+            }
+        }
+    });
+</script>
+</body>
+</html>
