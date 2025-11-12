@@ -8,13 +8,13 @@
 <div class="container mt-5">
     <h2>Raise New Ticket</h2>
     <form method="POST">
-        <div class="mb-3"><label>Issue Description</label><textarea name="issue_description" class="form-control" required></textarea></div>
         <div class="mb-3">
-            <label>Priority</label>
-            <select name="priority" class="form-select" required>
-                <option value="Urgent">Urgent</option>
-                <option value="Normal">Normal</option>
-            </select>
+            <label>Issue Description</label>
+            <textarea name="issue_description" class="form-control" required placeholder="Describe your issue in detail..."></textarea>
+            <div class="form-text">
+                <strong>Auto-Priority:</strong> Priority will be automatically set to <span class="badge bg-danger">Urgent</span> or <span class="badge bg-success">Normal</span> based on your description.
+                <br><small class="text-muted">Payment and refund related issues (payment, billing, refund, charges) are automatically set to <strong>Urgent</strong>. All other issues are set to <strong>Normal</strong>.</small>
+            </div>
         </div>
         <button type="submit" class="btn btn-primary">Submit Ticket</button>
     </form>

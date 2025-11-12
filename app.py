@@ -62,6 +62,30 @@ class Ticket(db.Model):
         return f"<Ticket {self.ticket_id}: {self.status}>"
 
 # --- Utility Functions (Separate Session Management) ---
+def auto_detect_priority(issue_description):
+    """
+    Automatically detect priority based on keywords in the issue description.
+    Payment and refund issues are always urgent, others are normal.
+    Returns 'Urgent' or 'Normal' priority.
+    """
+    issue_lower = issue_description.lower()
+    
+    # Payment and refund related keywords - always urgent
+    payment_refund_keywords = [
+        'payment', 'refund', 'money', 'charge', 'charged', 'billing', 'bill',
+        'invoice', 'transaction', 'credit card', 'debit card', 'bank', 'account',
+        'paypal', 'payment failed', 'payment error', 'double charge', 'overcharged',
+        'unauthorized charge', 'wrong amount', 'refund request', 'money back',
+        'subscription', 'auto renewal', 'cancel subscription', 'financial'
+    ]
+    
+    # Check if any payment/refund keywords are present
+    for keyword in payment_refund_keywords:
+        if keyword in issue_lower:
+            return 'Urgent'
+    
+    # If no payment/refund keywords found, default to Normal
+    return 'Normal'
 def get_customer_session():
     # Only checks for customer_id in session
     if 'customer_id' in session:
@@ -141,15 +165,18 @@ def new_ticket():
         return redirect(url_for('customer_login'))
 
     if request.method == 'POST':
+        issue_description = request.form['issue_description']
+        auto_priority = auto_detect_priority(issue_description)
+        
         new_ticket = Ticket(
             customer_id=customer.customer_id,
-            issue_description=request.form['issue_description'],
-            priority=request.form['priority'],
+            issue_description=issue_description,
+            priority=auto_priority,
             status='Pending'
         )
         db.session.add(new_ticket)
         db.session.commit()
-        flash(f'Ticket {new_ticket.ticket_id} created successfully!')
+        flash(f'Ticket {new_ticket.ticket_id} created successfully! Priority automatically set to: {auto_priority}', 'success')
         
         return render_template('customer/confirmation.html')
     
@@ -315,4 +342,7 @@ if __name__ == '__main__':
             print("Default Admin created: admin@resolvex.com / admin")
         # ---------------------------
         
-    app.run(debug=True)
+    host = os.environ.get('FLASK_RUN_HOST', '127.0.0.1')
+    port = int(os.environ.get('FLASK_RUN_PORT', os.environ.get('PORT', 5000)))
+    debug = os.environ.get('FLASK_DEBUG', 'True').lower() in ('1', 'true', 'yes')
+    app.run(host=host, port=port, debug=debug)
